@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { join } from 'path';
+import { join, resolve } from 'path';
 import { discoverPacks, resolveInsidePack } from '../plugin-loader';
 import type { PluginFs } from '../plugin-loader';
 
 /** In-memory fs: map of absolute path -> contents. */
 function memFs(files: Record<string, string>): PluginFs {
-  const norm = (p: string): string => p.replace(/\\/g, '/');
+  const norm = (p: string): string => p.replace(/\\/g, '/').replace(/^[A-Za-z]:/, '');
   const map = new Map(Object.entries(files).map(([k, v]) => [norm(k), v]));
   return {
     async listDirs(dir) {
@@ -99,7 +99,7 @@ describe('discoverPacks', () => {
 describe('resolveInsidePack', () => {
   it('allows inside paths and refuses escapes', () => {
     const dir = join('/p', 'pack');
-    expect(resolveInsidePack(dir, 'a/b.html')).toBe(join(dir, 'a', 'b.html'));
+    expect(resolveInsidePack(dir, 'a/b.html')).toBe(resolve(dir, 'a', 'b.html'));
     expect(resolveInsidePack(dir, '../x')).toBeNull();
     expect(resolveInsidePack(dir, 'a/../../x')).toBeNull();
     expect(resolveInsidePack(dir, '/etc/passwd')).toBeNull();
