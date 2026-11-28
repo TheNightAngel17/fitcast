@@ -10,19 +10,14 @@ import {
   parseIdTexts,
   validateAntDeviceIds,
 } from '../../../shared/settings-validation';
+import { describeAntMode } from '../../../shared/ant-status';
+import type { AntBroadcastState } from '../../../shared/ant-status';
 import type { AntDeviceIds } from '../../../shared/settings-validation';
 
 export type AntState = 'idle' | 'broadcasting' | 'playing';
 
 /** Live broadcaster telemetry, polled by App so the timeline can share it. */
-export interface AntStatusSnapshot {
-  status: string;
-  elapsedSeconds: number;
-  error?: string;
-  lastPower: number;
-  lastCadence: number;
-  lastHeartRate: number;
-}
+export type AntStatusSnapshot = AntBroadcastState;
 
 interface Props {
   selection: RangeSelection;
@@ -125,14 +120,31 @@ export function AntPanel({
     }
   }, [setAntState, setStatus]);
 
+  const mode = describeAntMode(antState === 'idle' ? null : antStatus);
   const live = antStatus ?? { lastPower: 0, lastCadence: 0, lastHeartRate: 0, elapsedSeconds: 0 };
 
   return (
     <div className="card">
       <h2>📡 ANT+ Broadcast</h2>
 
-      <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 12 }}>
-        Mode: <strong>Simulated</strong> (no USB dongle required)
+      <div
+        role={mode.tone === 'simulated' ? 'alert' : 'status'}
+        data-testid="ant-mode"
+        style={{
+          fontSize: 12,
+          marginBottom: 12,
+          padding: mode.tone === 'simulated' ? '8px 10px' : 0,
+          borderRadius: 4,
+          border: mode.tone === 'simulated' ? '1px solid var(--error)' : 'none',
+          color:
+            mode.tone === 'simulated'
+              ? 'var(--error)'
+              : mode.tone === 'hardware'
+                ? 'var(--success)'
+                : 'var(--text-secondary)',
+        }}
+      >
+        Mode: <strong>{mode.label}</strong> - {mode.detail}
       </div>
 
       {(antState === 'broadcasting' || antState === 'playing') && (

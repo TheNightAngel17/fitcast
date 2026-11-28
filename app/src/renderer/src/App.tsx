@@ -7,6 +7,7 @@ import { RideSummaryPanel } from './components/RideSummaryPanel';
 import { RideTimeline } from './components/timeline/RideTimeline';
 import { RenderPanel } from './components/RenderPanel';
 import { AntPanel } from './components/AntPanel';
+import { describeAntMode } from '../../shared/ant-status';
 import type { AntState, AntStatusSnapshot } from './components/AntPanel';
 import { StatusBar } from './components/StatusBar';
 import './styles/app.css';
@@ -88,6 +89,13 @@ export default function App(): React.ReactElement {
   const playheadSeconds =
     antState === 'playing' && antStatus ? antStatus.elapsedSeconds : null;
 
+  // A simulated ANT+ run must never look like a real one: override the status bar while it lasts.
+  const antMode = describeAntMode(antState === 'idle' ? null : antStatus);
+  const bar =
+    antMode.tone === 'simulated'
+      ? { message: `ANT+ SIMULATED - nothing is being transmitted. ${antMode.detail}`, type: 'error' as const }
+      : status;
+
   return (
     <div className="app">
       <header className="app-header">
@@ -123,7 +131,7 @@ export default function App(): React.ReactElement {
         )}
       </main>
 
-      <StatusBar message={status.message} type={status.type} />
+      <StatusBar message={bar.message} type={bar.type} />
     </div>
   );
 }
