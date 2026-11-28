@@ -7,10 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Release Notes
+
+#### Added
+
+- **Playback speed** — ANT+ playback can run at 1×, 2×, 5× or 10×. The broadcast itself stays at the ANT+ spec rate; the ride simply advances faster, which makes testing a long ride quick.
+- **ANT+ device IDs and output folder settings** — the power, heart-rate and cadence device IDs and the render output folder can now be set in the app and are remembered. Duplicate or out-of-range IDs and an unwritable output folder are caught before a broadcast or render starts.
+- **Scroll to zoom the detail chart** — scroll over the chart to zoom into the selected range, double-click or use Reset zoom to return. Zooming only changes what you see; the range used for render and playback is untouched.
+
 ### Contributor Notes
 
 #### Added
 
+- Renderer component tests: vitest now runs `src/renderer/**` under jsdom with React Testing Library (one smoke test so far).
+- The overlay plugin contract (manifest schema, `apiVersion`, validation, sizing rules) in `app/src/shared/plugin-contract.ts`, with author documentation in `docs/plugin-api.md`.
+- `docs/findings/packaged-settings-persistence.md`: static verification that settings storage is bundled in a packaged build. The restart round-trip is still unconfirmed.
 - `CONTRIBUTING.md`: the human-facing dev workflow, branching/PR process, and CI/CD guide, complementing `CLAUDE.md`'s AI-agent-facing conventions.
 - Confirmed the render pipeline's frame capture will use Electron's own offscreen Chromium instead of Puppeteer, avoiding a second bundled browser. Verified empirically: alpha is recoverable (the raw capture is premultiplied and needs an explicit unpremultiply step), scaling re-rasterizes rather than stretching, frame-by-frame capture can be made deterministic, and throughput is ~33 ms/frame at 1920x1080. See `docs/findings/offscreen-capture-spike.md`.
 
