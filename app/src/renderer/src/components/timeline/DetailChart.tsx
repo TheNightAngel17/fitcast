@@ -1,4 +1,4 @@
-import React, { useCallback, useId, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { RideData } from '../../../../shared/ride-data';
 import { formatDuration, formatTimeOfDay, sampleAtElapsedSeconds } from '../../../../shared/ride-data';
 import type { RangeSelection } from '../../../../shared/timeline';
@@ -28,6 +28,10 @@ interface Props {
   height: number;
   padLeft: number;
   padRight: number;
+  /** Wheel over the plot: cursor position across the plot (0..1) and wheel deltaY. */
+  onZoom: (anchorFrac: number, deltaY: number) => void;
+  /** Double-click on the plot. */
+  onResetZoom: () => void;
 }
 
 const PAD_TOP = 12;
@@ -54,10 +58,30 @@ export function DetailChart({
   height,
   padLeft,
   padRight,
+  onZoom,
+  onResetZoom,
 }: Props): React.ReactElement {
   // Gradient ids embed colons from useId(), which break `url(#...)` references.
   const gradientBaseId = `tl-power-${useId().replace(/:/g, '')}`;
   const [hoverT, setHoverT] = useState<number | null>(null);
+  const hitRef = useRef<SVGRectElement>(null);
+  const onZoomRef = useRef(onZoom);
+  onZoomRef.current = onZoom;
+
+  // React's onWheel is passive, so preventDefault (stop page scroll) needs a native listener.
+  useEffect(() => {
+    const el = hitRef.current;
+    if (!el) return;
+    const handler = (e: WheelEvent): void => {
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const delta = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+      onZoomRef.current((e.clientX - rect.left) / rect.width, delta);
+    };
+    el.addEventListener('wheel', handler, { passive: false });
+    return () => el.removeEventListener('wheel', handler);
+  }, []);
 
   const { samples, channels } = rideData;
   const { start, end } = selection;
@@ -231,7 +255,9 @@ export function DetailChart({
           y={PAD_TOP}
           width={plotWidth}
           height={plotHeight}
+          ref={hitRef}
           className="tl-hover-target"
+          onDoubleClick={onResetZoom}
           onPointerMove={handleHover}
           onPointerLeave={() => setHoverT(null)}
         />
