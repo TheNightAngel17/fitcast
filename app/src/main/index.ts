@@ -3,7 +3,7 @@
  * Handles file I/O, .fit parsing, ANT+ broadcast, and render pipeline.
  */
 
-import { app, BrowserWindow, ipcMain, dialog } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, session } from 'electron';
 import { join, dirname } from 'path';
 import { readFile, stat, writeFile, unlink } from 'fs/promises';
 import { existsSync } from 'fs';
@@ -23,6 +23,7 @@ import type { PlaybackSpeed } from '../shared/playback-clock';
 import { AntBroadcaster } from './ant-broadcaster';
 import { checkFfmpeg } from './ffmpeg-check';
 import { SettingsStore } from './settings';
+import { PluginHost, registerPluginScheme } from './plugins/plugin-host';
 
 // Configure logging
 log.transports.file.level = 'info';
@@ -33,6 +34,8 @@ let mainWindow: BrowserWindow | null = null;
 let currentRideData: RideData | null = null;
 const antBroadcaster = new AntBroadcaster(log);
 const settings = new SettingsStore();
+const pluginHost = new PluginHost();
+registerPluginScheme(); // must run before app ready
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -55,6 +58,8 @@ function createWindow(): void {
   if (!process.env.ELECTRON_RENDERER_URL) {
     mainWindow.webContents.session.webRequest.onHeadersReceived(
       (details, callback) => {
+        // Plugin pages carry their own stricter CSP (plugins/plugin-host.ts).
+        if (details.url.startsWith('fitcast-plugin:')) return callback({});
         callback({
           responseHeaders: {
             ...details.responseHeaders,
@@ -83,7 +88,9 @@ function createWindow(): void {
   }
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  pluginHost.registerProtocol(session.defaultSession);
+  await pluginHost.reload();
   registerIpcHandlers();
   createWindow();
 });
@@ -121,6 +128,9 @@ async function checkOutputDir(dir: unknown): Promise<string | null> {
 }
 
 function registerIpcHandlers(): void {
+  ipcMain.handle('plugins:list', () => pluginHost.list());
+  ipcMain.handle('plugins:reload', () => pluginHost.reload());
+
   // Parse a .fit file from a given path
   ipcMain.handle('fit:parse', async (_event, filePath: string) => {
     if (typeof filePath !== 'string' || !filePath.endsWith('.fit')) {
