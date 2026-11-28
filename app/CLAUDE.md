@@ -103,6 +103,7 @@ Not bundled. Install from https://ffmpeg.org/download.html and ensure it's on PA
 | `src/shared/settings-validation.ts` | Pure validation/fallback for ANT+ device IDs and the render output folder (`validateOutputDir` takes an fs probe from main) |
 | `src/shared/timeline.ts` | Pure chart math: `decimateChannel()`, `channelExtent()`, `clampSelection()`, `zoomView()`, `clampView()`, `niceCeiling()`, `zoneColorForValue()` |
 | `src/shared/render-formats.ts` | Output format catalogue, frame-rate presets, dimension validation, and the ffmpeg argv |
+| `src/shared/plugin-contract.ts` | Overlay plugin contract (#41): manifest/context types, `validateManifest()`, `roundToEven()`, `resolveOutputSize()`. Author docs: `docs/plugin-api.md` |
 | `src/shared/__tests__/` | Unit tests for data model, parser, and timeline math |
 | `src/renderer/src/components/__tests__/` | Renderer component tests (jsdom + RTL); currently a single `StatusBar` smoke test |
 | `vitest.config.ts` / `vitest.setup.ts` | Test config (per-glob environment) and jest-dom/cleanup setup |
