@@ -45,6 +45,11 @@ The format catalogue and the concrete ffmpeg invocation live in `src/shared/rend
 - **Scroll-to-zoom is view-only**: the wheel over the detail chart narrows a *view window* inside the brushed selection and never touches the selection that render and playback use. Zoom anchors on the cursor, clamps to the selection (zooming out fully returns to it), and resets on double-click, the "Reset zoom" button, or any change to the brushed range. While zoomed the header shows a "Zoomed view" badge. Math is `zoomView`/`clampView`/`isZoomed` in `shared/timeline.ts`; the wheel listener is native (non-passive) so the page does not scroll.
 - **FTP** is a persisted setting (default 250) driving the zones and the threshold line. Without it the chart falls back to a flat accent fill.
 
+### Plugin Hosting (#42)
+- Packs load from `resources/plugins/<id>/` (built-in, inside the asar when packaged) and `userData/plugins/<id>/` (user) through one code path; built-ins get no extra privilege and win id clashes.
+- Served over the privileged `fitcast-plugin://<pack-id>/<path>` scheme (registered before ready in `registerPluginScheme()`). The handler in `plugin-host.ts` is the only place traversal is refused (URL parse, lexical check, then realpath check against symlinks). Pages get `PLUGIN_CSP` (no network beyond own files, no inline script/eval); the main window's CSP hook skips this scheme. Windows that load plugin pages must have no preload, `nodeIntegration: false`, `sandbox: true`.
+- Invalid packs (bad JSON, contract errors, folder name != manifest id, missing/escaping entry, duplicate id) are listed with reasons, never skipped. IPC `plugins:list` / `plugins:reload` (preload `listPlugins` / `reloadPlugins`); scan runs at startup and on reload. No built-in pack ships yet (#16).
+
 ### Electron Architecture
 - **electron-vite** for build tooling with Vite for both main and renderer
 - `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`
@@ -104,6 +109,9 @@ Not bundled. Install from https://ffmpeg.org/download.html and ensure it's on PA
 | `src/shared/timeline.ts` | Pure chart math: `decimateChannel()`, `channelExtent()`, `clampSelection()`, `zoomView()`, `clampView()`, `niceCeiling()`, `zoneColorForValue()` |
 | `src/shared/render-formats.ts` | Output format catalogue, frame-rate presets, dimension validation, and the ffmpeg argv |
 | `src/shared/plugin-contract.ts` | Overlay plugin contract (#41): manifest/context types, `validateManifest()`, `roundToEven()`, `resolveOutputSize()`. Author docs: `docs/plugin-api.md` |
+| `src/shared/plugin-discovery.ts` | Pure plugin-pack model (#42): `DiscoveredPack`, `parsePluginUrl()`, `evaluateManifestText()`, `enforceUniquePackIds()`, `resolveComponent()` (unresolved rows keep their ids) |
+| `src/main/plugins/plugin-loader.ts` | Electron-free pack scanning over an injected `PluginFs`; `resolveInsidePack()` traversal guard |
+| `src/main/plugins/plugin-host.ts` | `PluginHost` (roots, reload), `fitcast-plugin://` scheme registration + the single protocol handler, `PLUGIN_CSP` |
 | `src/shared/__tests__/` | Unit tests for data model, parser, and timeline math |
 | `src/renderer/src/components/__tests__/` | Renderer component tests (jsdom + RTL); currently a single `StatusBar` smoke test |
 | `vitest.config.ts` / `vitest.setup.ts` | Test config (per-glob environment) and jest-dom/cleanup setup |

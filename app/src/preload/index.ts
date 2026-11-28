@@ -6,6 +6,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { RideData } from '../shared/ride-data';
 import type { RenderFormatId, FrameRate } from '../shared/render-formats';
+import type { DiscoveryResult } from '../shared/plugin-discovery';
 import type { PlaybackSpeed } from '../shared/playback-clock';
 
 export interface FitCastAPI {
@@ -52,6 +53,11 @@ export interface FitCastAPI {
   getAntDeviceIds: () => Promise<{ power: number; heartRate: number; cadence: number }>;
   setAntDeviceIds: (ids: { power: number; heartRate: number; cadence: number }) => Promise<void>;
 
+  // Plugin packs (#42): discovered packs incl. invalid ones with reasons
+  listPlugins: () => Promise<DiscoveryResult>;
+  /** Re-scan both plugin folders and re-read manifests. */
+  reloadPlugins: () => Promise<DiscoveryResult>;
+
   // Drag and drop — renderer sends path, main does the read
   onFileDrop: (callback: (filePath: string) => void) => () => void;
 }
@@ -76,6 +82,9 @@ const api: FitCastAPI = {
   getAntStatus: () => ipcRenderer.invoke('ant:getStatus'),
   getAntDeviceIds: () => ipcRenderer.invoke('ant:getDeviceIds'),
   setAntDeviceIds: (ids) => ipcRenderer.invoke('ant:setDeviceIds', ids),
+
+  listPlugins: () => ipcRenderer.invoke('plugins:list'),
+  reloadPlugins: () => ipcRenderer.invoke('plugins:reload'),
 
   onFileDrop: (callback) => {
     const handler = (_event: unknown, filePath: string): void => {
