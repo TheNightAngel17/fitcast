@@ -34,16 +34,8 @@ export interface DeviceIds {
   cadence: number;
 }
 
-export type BroadcastStatus = 'idle' | 'broadcasting' | 'playing' | 'error';
-
-interface BroadcastState {
-  status: BroadcastStatus;
-  elapsedSeconds: number;
-  error?: string;
-  lastPower: number;
-  lastCadence: number;
-  lastHeartRate: number;
-}
+import type { AntBroadcastState, BroadcastStatus } from '../shared/ant-status';
+export type { BroadcastStatus } from '../shared/ant-status';
 
 interface PowerAccumulator {
   eventCount: number; // 0-255, rolls over
@@ -85,6 +77,8 @@ export class AntBroadcaster {
   private playbackEndOffset: number | null = null;
   private error: string | null = null;
   private simulated = true;
+  private fallbackReason: string | null = null;
+  private lastWriteError: string | null = null;
   private _hwTick = 0; // for debug log throttling in hardware path
 
   // Hardware
@@ -123,12 +117,15 @@ export class AntBroadcaster {
     this.currentCadence = 0;
     this.currentHeartRate = 0;
     this.error = null;
+    this.fallbackReason = null;
+    this.lastWriteError = null;
 
     try {
       this.antDevice = new AntDevice({ startupTimeout: 3000 });
       const opened = await this.antDevice.open();
       if (!opened) {
         this.log.warn('[ANT+] Device.open() returned false — falling back to simulation');
+        this.fallbackReason = 'ANT+ USB dongle could not be opened (not plugged in, or wrong driver)';
         await this.closeChannels();
       } else {
         await this.openChannels(deviceIds);
@@ -142,6 +139,7 @@ export class AntBroadcaster {
       }
     } catch (err) {
       this.log.warn('[ANT+] Hardware error, falling back to simulation:', err);
+      this.fallbackReason = `Hardware error while opening: ${err instanceof Error ? err.message : String(err)}`;
       await this.closeChannels();
     }
 
@@ -223,7 +221,7 @@ export class AntBroadcaster {
     return rideTimeAt(this.playbackOffset, Date.now() - startTime, this.playbackSpeed);
   }
 
-  getStatus(): BroadcastState {
+  getStatus(): AntBroadcastState {
     let elapsed = 0;
     if (this.playbackStartTime !== null) {
       elapsed = this.currentRideTime(this.playbackStartTime);
@@ -235,6 +233,9 @@ export class AntBroadcaster {
       lastPower: this.currentPower,
       lastCadence: this.currentCadence,
       lastHeartRate: this.currentHeartRate,
+      simulated: this.simulated,
+      fallbackReason: this.fallbackReason ?? undefined,
+      lastWriteError: this.lastWriteError ?? undefined,
     };
   }
 
@@ -391,6 +392,8 @@ export class AntBroadcaster {
       } catch (err) {
         this.log.warn('[ANT+] Hardware write failed, falling back to simulation:', err);
         this.error = err instanceof Error ? err.message : String(err);
+        this.lastWriteError = this.error;
+        this.fallbackReason = 'Hardware write failed mid-run (dongle unplugged?)';
         this.simulated = true;
       }
     };
