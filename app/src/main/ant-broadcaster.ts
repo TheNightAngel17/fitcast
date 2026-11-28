@@ -3,7 +3,8 @@
  *
  * Two-phase operation:
  * 1. Start Broadcasting: idle broadcast (zeros) so receivers can discover & pair
- * 2. Start Playback: replay .fit data in real-time over the already-open broadcast
+ * 2. Start Playback: replay .fit data (1x-10x) over the already-open broadcast
+ *    (message cadence stays 4 Hz; ride time advances at the chosen speed)
  *
  * Attempts real USB hardware via incyclist-ant-plus. If the device fails to open
  * (not plugged in, wrong driver, etc.) it falls back to simulation mode which
@@ -14,6 +15,7 @@ import { AntDevice } from 'incyclist-ant-plus/lib/bindings';
 import { Messages } from 'incyclist-ant-plus';
 import type { RideData } from '../shared/ride-data';
 import { sampleAtElapsedSeconds } from '../shared/ride-data';
+import { normalizeSpeed, rideTimeAt } from '../shared/playback-clock';
 
 // ANT+ profile constants
 const DEVICE_TYPE_POWER = 0x0b;
@@ -77,6 +79,8 @@ export class AntBroadcaster {
   private broadcastTimer: ReturnType<typeof setTimeout> | null = null;
   private playbackStartTime: number | null = null;
   private playbackOffset = 0;
+  /** Ride-time multiplier; broadcast cadence stays 4 Hz regardless. */
+  private playbackSpeed = 1;
   /** Elapsed second at which to stop playback, or null to run to the end of the ride. */
   private playbackEndOffset: number | null = null;
   private error: string | null = null;
@@ -152,7 +156,7 @@ export class AntBroadcaster {
    * `endOffset` bounds playback to a section of the ride; omit it to play through
    * to the last sample.
    */
-  startPlayback(startOffset: number, endOffset?: number): { status: BroadcastStatus } {
+  startPlayback(startOffset: number, endOffset?: number, speed?: number): { status: BroadcastStatus } {
     if (this.status !== 'broadcasting') {
       throw new Error('Must be broadcasting before starting playback');
     }
@@ -160,6 +164,7 @@ export class AntBroadcaster {
       throw new Error('No ride data loaded');
     }
     this.playbackOffset = startOffset;
+    this.playbackSpeed = normalizeSpeed(speed);
     this.playbackEndOffset =
       typeof endOffset === 'number' && endOffset > startOffset ? endOffset : null;
     this.playbackStartTime = Date.now();
@@ -176,7 +181,8 @@ export class AntBroadcaster {
       }
     }
     this.log.info(
-      '[ANT+] Starting playback from offset %ds%s',
+      '[ANT+] Starting playback at %dx from offset %ds%s',
+      this.playbackSpeed,
       startOffset,
       this.playbackEndOffset !== null ? ` until ${this.playbackEndOffset}s` : ''
     );
@@ -212,10 +218,15 @@ export class AntBroadcaster {
     this.closeChannels().catch(() => {});
   }
 
+  /** Ride-time position (seconds) for the playback that began at `startTime` (wall-clock ms). */
+  private currentRideTime(startTime: number): number {
+    return rideTimeAt(this.playbackOffset, Date.now() - startTime, this.playbackSpeed);
+  }
+
   getStatus(): BroadcastState {
     let elapsed = 0;
     if (this.playbackStartTime !== null) {
-      elapsed = (Date.now() - this.playbackStartTime) / 1000 + this.playbackOffset;
+      elapsed = this.currentRideTime(this.playbackStartTime);
     }
     return {
       status: this.status,
@@ -316,7 +327,7 @@ export class AntBroadcaster {
 
       // Update values from ride data if playing
       if (this.status === 'playing' && this.rideData && this.playbackStartTime) {
-        const elapsed = (Date.now() - this.playbackStartTime) / 1000 + this.playbackOffset;
+        const elapsed = this.currentRideTime(this.playbackStartTime);
         // Compare elapsed time directly rather than waiting for a null sample:
         // sampleAtElapsedSeconds clamps past the last sample and returns a copy,
         // so it never signals the end of the ride on its own.

@@ -4,14 +4,22 @@
  */
 
 import { app, BrowserWindow, ipcMain, dialog } from 'electron';
-import { join } from 'path';
-import { readFile } from 'fs/promises';
+import { join, dirname } from 'path';
+import { readFile, stat, writeFile, unlink } from 'fs/promises';
 import { existsSync } from 'fs';
+import { randomUUID } from 'crypto';
 import log from 'electron-log/main';
 import { parseFitFile } from '../shared/fit-parser';
 import type { RideData } from '../shared/ride-data';
 import { renderFormatById, validateDimensions, ffmpegEncodeArgs } from '../shared/render-formats';
 import type { RenderFormatId, FrameRate } from '../shared/render-formats';
+import {
+  resolveAntDeviceIds,
+  validateAntDeviceIds,
+  validateOutputDir,
+} from '../shared/settings-validation';
+import type { OutputDirProbe } from '../shared/settings-validation';
+import type { PlaybackSpeed } from '../shared/playback-clock';
 import { AntBroadcaster } from './ant-broadcaster';
 import { checkFfmpeg } from './ffmpeg-check';
 import { SettingsStore } from './settings';
@@ -91,6 +99,27 @@ app.on('before-quit', () => {
 
 // ─── IPC Handlers ────────────────────────────────────────────────────
 
+/** Probe a directory and return the validation problem, or null when it is usable. */
+async function checkOutputDir(dir: unknown): Promise<string | null> {
+  if (typeof dir !== 'string' || dir.trim().length === 0) return validateOutputDir(dir, null);
+  const probe: OutputDirProbe = { exists: false, isDirectory: false, writable: false };
+  try {
+    const s = await stat(dir);
+    probe.exists = true;
+    probe.isDirectory = s.isDirectory();
+    if (probe.isDirectory) {
+      // access(W_OK) ignores ACLs on Windows, so prove writability by actually writing.
+      const probeFile = join(dir, `.fitcast-write-test-${randomUUID()}.tmp`);
+      await writeFile(probeFile, '', { flag: 'wx' });
+      probe.writable = true;
+      await unlink(probeFile).catch(() => undefined);
+    }
+  } catch {
+    // leave the probe as observed so far
+  }
+  return validateOutputDir(dir, probe);
+}
+
 function registerIpcHandlers(): void {
   // Parse a .fit file from a given path
   ipcMain.handle('fit:parse', async (_event, filePath: string) => {
@@ -155,7 +184,9 @@ function registerIpcHandlers(): void {
       if (typeof options.outputPath !== 'string' || options.outputPath.length === 0) {
         throw new Error('Invalid output path');
       }
-      // Don't trust the renderer: re-check the format and geometry main-side.
+      // Don't trust the renderer: re-check the output folder, format and geometry main-side.
+      const dirError = await checkOutputDir(dirname(options.outputPath));
+      if (dirError) throw new Error(dirError);
       const format = renderFormatById(options.format);
       if (!format) {
         throw new Error(`Unknown render format: ${options.format}`);
@@ -199,18 +230,8 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('ant:startBroadcast', async () => {
     if (!currentRideData) throw new Error('No ride data loaded');
-    const fallback = { power: 12345, heartRate: 12346, cadence: 12347 };
-    const raw = settings.get('antDeviceIds');
-    const isDeviceIds = (
-      value: unknown
-    ): value is { power: number; heartRate: number; cadence: number } =>
-      typeof value === 'object' &&
-      value !== null &&
-      typeof (value as Record<string, unknown>).power === 'number' &&
-      typeof (value as Record<string, unknown>).heartRate === 'number' &&
-      typeof (value as Record<string, unknown>).cadence === 'number';
-    const deviceIds =
-      isDeviceIds(raw) ? raw : fallback;
+    // A bad stored value falls back to the defaults rather than wedging the UI.
+    const deviceIds = resolveAntDeviceIds(settings.get('antDeviceIds'));
     return antBroadcaster.startBroadcasting(currentRideData, deviceIds);
   });
 
@@ -220,9 +241,9 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle(
     'ant:startPlayback',
-    async (_event, options: { startOffset: number; endOffset?: number }) => {
+    async (_event, options: { startOffset: number; endOffset?: number; speed?: PlaybackSpeed }) => {
       if (!currentRideData) throw new Error('No ride data loaded');
-      return antBroadcaster.startPlayback(options.startOffset, options.endOffset);
+      return antBroadcaster.startPlayback(options.startOffset, options.endOffset, options.speed);
     }
   );
 
@@ -235,14 +256,14 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle('ant:getDeviceIds', async () => {
-    return settings.get('antDeviceIds') ?? {
-      power: 12345,
-      heartRate: 12346,
-      cadence: 12347,
-    };
+    return resolveAntDeviceIds(settings.get('antDeviceIds'));
   });
 
-  ipcMain.handle('ant:setDeviceIds', async (_event, ids: Record<string, number>) => {
+  ipcMain.handle('ant:setDeviceIds', async (_event, ids: unknown) => {
+    const error = validateAntDeviceIds(ids);
+    if (error) throw new Error(error);
     settings.set('antDeviceIds', ids);
   });
+
+  ipcMain.handle('settings:checkOutputDir', (_event, dir: unknown) => checkOutputDir(dir));
 }

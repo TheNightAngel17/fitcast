@@ -12,7 +12,8 @@ Technical reference for the Electron app itself — architecture decisions, envi
 ### ANT+ Library: `incyclist-ant-plus` (real hardware + simulated fallback)
 - **Hardware path**: `AntBroadcaster` opens `AntDevice` from `incyclist-ant-plus/lib/bindings`, configures three TX channels (power 0x0B, HR 0x78, cadence 0x7A), and sends real ANT+ broadcast payloads at 4Hz via `antDevice.write()`.
 - **Simulated fallback**: If `AntDevice.open()` fails (no dongle, wrong driver), broadcaster automatically falls back to logging payloads at the correct cadence. UI behaviour is identical.
-- **Device IDs**: Passed from electron-store settings at broadcast start. Defaults: power=12345, HR=12346, cadence=12347.
+- **Device IDs**: Persisted in electron-store (editable in the ANT+ panel, locked while broadcasting) and read at broadcast start. Defaults: power=12345, HR=12346, cadence=12347. Rules live in `src/shared/settings-validation.ts`: integers 1–65535, all three distinct; `ant:setDeviceIds` and the renderer both reject violations, and `resolveAntDeviceIds()` maps any bad stored value back to the defaults (like `resolveRenderFormat()`).
+- **Playback speed (1x/2x/5x/10x)**: Broadcast message cadence stays at spec (4 Hz wall-clock, drift-corrected scheduler unchanged); ride time advances at N x, so each tick samples further along the ride (`rideTimeAt()` in `src/shared/playback-clock.ts`). Accumulators/event counts are advanced per broadcast message (not per ride second), so they stay spec-consistent at any speed; receivers derive rpm/bpm/avg power from deltas, which are unaffected. Speed is passed via `startPlayback({ speed })`; unsupported values fall back to 1x.
 - **Windows driver**: ANT USB-m Stick (VID=0x0fcf PID=0x1009) confirmed working with libusbK driver via Zadig. Use `node scripts/check-ant-device.mjs` to verify device is visible and openable.
 - **Broadcast payload format**: `Messages.broadcastData([channelNo, ...8 data bytes])` — channel number is the first byte of the payload array.
 - **CSP in dev**: `webRequest.onHeadersReceived` CSP override is skipped in dev mode (when `ELECTRON_RENDERER_URL` is set) so Vite HMR works.
@@ -41,6 +42,7 @@ The format catalogue and the concrete ffmpeg invocation live in `src/shared/rend
 - **Decimation, not raw plotting**: `decimateChannel()` buckets samples into one column per pixel keeping min/max/avg. The 4h fixture is 12,448 samples; the detail chart plots ~1,000 columns. The power envelope uses `max` so peaks survive (unit-tested against the fixture).
 - **X is always `elapsedSeconds`, never sample index** — the parser leaves gaps >5s as real holes, so index-based plotting would compress pauses. `decimateChannel` emits `null` at those holes and the path breaks there.
 - **Zone gradient**: colour depends only on the Y value, so a single vertical `<linearGradient>` with hard stops, clipped to the area path, reproduces the banding at zero per-column cost. It **must** be `gradientUnits="userSpaceOnUse"` — an objectBoundingBox gradient stretches to the path's own bounds and mis-colours any selection that doesn't reach the axis max.
+- **Scroll-to-zoom is view-only**: the wheel over the detail chart narrows a *view window* inside the brushed selection and never touches the selection that render and playback use. Zoom anchors on the cursor, clamps to the selection (zooming out fully returns to it), and resets on double-click, the "Reset zoom" button, or any change to the brushed range. While zoomed the header shows a "Zoomed view" badge. Math is `zoomView`/`clampView`/`isZoomed` in `shared/timeline.ts`; the wheel listener is native (non-passive) so the page does not scroll.
 - **FTP** is a persisted setting (default 250) driving the zones and the threshold line. Without it the chart falls back to a flat accent fill.
 
 ### Electron Architecture
@@ -59,17 +61,17 @@ The format catalogue and the concrete ffmpeg invocation live in `src/shared/rend
 2. **Render pipeline is a stub** — no actual video output yet. Needs the offscreen-Chromium capture + ffmpeg integration described above.
 3. **OBS websocket integration** not started (stretch goal)
 4. **Drift-corrected scheduler** implemented but untested over long durations (90+ min)
-5. **electron-store** may need `electron-builder` `extraResources` config for production builds
+5. **Packaged-build settings persistence is only statically verified** — `electron-builder --dir` packages fine with no `extraResources` needed: `electron-store` (pure JS) and its deps are inside `app.asar`, and it writes to `userData` outside the asar. The unpacked exe was not launched, so a write/quit/relaunch round trip is still unconfirmed. See `docs/findings/packaged-settings-persistence.md`.
 6. **ANT+ hardware**: Windows CI validates dependency installation and the production build, but real USB hardware and its Zadig driver setup remain unverified.
 7. **`npm run lint` does not work** — the script exists but there is no ESLint config file in the repo. `npm run typecheck` works for JSX now, but still reports one pre-existing error in `fit-parser.ts:78` (`Buffer<ArrayBufferLike>` vs the `Buffer<ArrayBuffer>` that `fit-file-parser`'s types demand).
-8. **Renderer components are untested** — `vitest.config.ts` uses `environment: 'node'` with no jsdom and no `@testing-library/*`. This is why the timeline's chart math lives in `src/shared/timeline.ts` rather than beside the components.
+8. **Renderer components have almost no tests** — jsdom + React Testing Library are wired into vitest (see Environment / Setup) and proven by one smoke test (`StatusBar.test.tsx`), but the real component suite is not written yet. The timeline's chart math still lives in `src/shared/timeline.ts` for historical reasons; it no longer has to.
 
 ## Environment / Setup
 
 - **Node**: v22 LTS (pinned in `.nvmrc`)
 - **Install**: `npm install` (runs `electron-builder install-app-deps` via postinstall for native module rebuild)
 - **Dev**: `npm run dev` — starts electron-vite dev server with hot reload
-- **Test**: `npm test` — runs vitest (shared module tests)
+- **Test**: `npm test` — runs vitest. Files under `src/renderer/**` run in jsdom (via `environmentMatchGlobs` in `vitest.config.ts`) with React Testing Library and `@testing-library/jest-dom` matchers (registered in `vitest.setup.ts`, which also auto-cleans the DOM after each test); everything else (`src/shared/**`) stays on the `node` environment. Put component tests in a `__tests__/` folder beside the component and import `describe`/`it`/`expect` from `vitest` explicitly so `npm run typecheck` is happy (tsconfig does not include vitest globals).
 - **Build**: `npm run build` — production build
 - **Package**: `npm run package` — builds + packages with electron-builder
 
@@ -97,9 +99,14 @@ Not bundled. Install from https://ffmpeg.org/download.html and ensure it's on PA
 |------|------|
 | `src/shared/ride-data.ts` | Core data model: `RideData`, `RideSample`, `sampleAtElapsedSeconds()` |
 | `src/shared/fit-parser.ts` | `.fit` file parsing → `RideData` normalization |
-| `src/shared/timeline.ts` | Pure chart math: `decimateChannel()`, `channelExtent()`, `clampSelection()`, `niceCeiling()`, `zoneColorForValue()` |
+| `src/shared/playback-clock.ts` | Pure playback time mapping: `rideTimeAt()`, `normalizeSpeed()`, `PLAYBACK_SPEEDS` |
+| `src/shared/settings-validation.ts` | Pure validation/fallback for ANT+ device IDs and the render output folder (`validateOutputDir` takes an fs probe from main) |
+| `src/shared/timeline.ts` | Pure chart math: `decimateChannel()`, `channelExtent()`, `clampSelection()`, `zoomView()`, `clampView()`, `niceCeiling()`, `zoneColorForValue()` |
 | `src/shared/render-formats.ts` | Output format catalogue, frame-rate presets, dimension validation, and the ffmpeg argv |
+| `src/shared/plugin-contract.ts` | Overlay plugin contract (#41): manifest/context types, `validateManifest()`, `roundToEven()`, `resolveOutputSize()`. Author docs: `docs/plugin-api.md` |
 | `src/shared/__tests__/` | Unit tests for data model, parser, and timeline math |
+| `src/renderer/src/components/__tests__/` | Renderer component tests (jsdom + RTL); currently a single `StatusBar` smoke test |
+| `vitest.config.ts` / `vitest.setup.ts` | Test config (per-glob environment) and jest-dom/cleanup setup |
 | `src/main/index.ts` | Electron main process, IPC handlers, window creation |
 | `src/main/ant-broadcaster.ts` | ANT+ broadcast logic (simulated mode) with proper accumulators |
 | `src/main/ffmpeg-check.ts` | Runtime ffmpeg detection |
@@ -126,7 +133,7 @@ Not bundled. Install from https://ffmpeg.org/download.html and ensure it's on PA
 2. **Real ANT+ broadcasting**: Install `incyclist-ant-plus`, wire up real USB stick connection using the existing accumulator logic. Test against EBC.
 3. **Built-in component pack**: design and build the components a modder's plugin API is measured against (#16) — power gauge, HR zone bar, cadence, etc., each rendered independently rather than composited into one overlay.
 4. **OBS websocket integration**: `obs-websocket-js` for auto-start/stop recording sync.
-5. **Settings persistence**: Wire UI controls for device IDs, output dir, codec defaults to electron-store (FTP is already wired).
+5. **Settings persistence**: Device IDs and output dir are wired (the output folder is re-checked for existence/writability on load, on pick, and in `render:start`). Codec/fps/resolution defaults remain, waiting on the render grid (#43).
 6. **Error state polish**: Better UI error modals for dongle-not-found, driver-not-claimed, etc.
 7. **Playback speed multiplier**: Nice-to-have for faster testing.
-8. **Timeline extras**: scroll-to-zoom on the detail chart, extra channels (cadence/elevation), and snapping the brush to lap markers.
+8. **Timeline extras**: extra channels (cadence/elevation), and snapping the brush to lap markers.

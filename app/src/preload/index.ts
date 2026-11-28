@@ -6,6 +6,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { RideData } from '../shared/ride-data';
 import type { RenderFormatId, FrameRate } from '../shared/render-formats';
+import type { PlaybackSpeed } from '../shared/playback-clock';
 
 export interface FitCastAPI {
   // File operations
@@ -31,12 +32,14 @@ export interface FitCastAPI {
   }) => Promise<{ status: string; message?: string }>;
   cancelRender: () => Promise<void>;
   chooseOutputDir: () => Promise<string | null>;
+  /** Validation problem for an output folder (missing / not writable), or null when usable. */
+  checkOutputDir: (dir: string) => Promise<string | null>;
 
   // ANT+ Broadcasting
   startBroadcast: () => Promise<{ status: string }>;
   stopBroadcast: () => Promise<{ status: string }>;
   /** `endOffset` stops playback partway through the ride; omit to run to the end. */
-  startPlayback: (options: { startOffset: number; endOffset?: number }) => Promise<{ status: string }>;
+  startPlayback: (options: { startOffset: number; endOffset?: number; speed?: PlaybackSpeed }) => Promise<{ status: string }>;
   stopPlayback: () => Promise<{ status: string }>;
   getAntStatus: () => Promise<{
     status: string;
@@ -64,6 +67,7 @@ const api: FitCastAPI = {
   startRender: (options) => ipcRenderer.invoke('render:start', options),
   cancelRender: () => ipcRenderer.invoke('render:cancel'),
   chooseOutputDir: () => ipcRenderer.invoke('dialog:chooseOutputDir'),
+  checkOutputDir: (dir) => ipcRenderer.invoke('settings:checkOutputDir', dir),
 
   startBroadcast: () => ipcRenderer.invoke('ant:startBroadcast'),
   stopBroadcast: () => ipcRenderer.invoke('ant:stopBroadcast'),
