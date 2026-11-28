@@ -1,6 +1,7 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useState } from 'react';
 import { formatDuration } from '../../../shared/ride-data';
 import type { RangeSelection } from '../../../shared/timeline';
+import { PLAYBACK_SPEEDS } from '../../../shared/playback-clock';
 
 export type AntState = 'idle' | 'broadcasting' | 'playing';
 
@@ -55,11 +56,14 @@ export function AntPanel({
     }
   }, [setAntState, setStatus]);
 
+  const [speed, setSpeed] = useState<number>(1);
+
   const handleStartPlayback = useCallback(async () => {
     try {
       await window.fitcast.startPlayback({
         startOffset: Math.round(selection.start),
         endOffset: Math.round(selection.end),
+        speed,
       });
       setAntState('playing');
       setStatus({ message: 'Playback started — ride data broadcasting', type: 'success' });
@@ -69,7 +73,7 @@ export function AntPanel({
         type: 'error',
       });
     }
-  }, [selection.start, selection.end, setAntState, setStatus]);
+  }, [selection.start, selection.end, speed, setAntState, setStatus]);
 
   const handleStopPlayback = useCallback(async () => {
     try {
@@ -123,6 +127,22 @@ export function AntPanel({
           {formatDuration(selection.start)} → {formatDuration(selection.end)} ·{' '}
           {formatDuration(selection.end - selection.start)}
         </div>
+      </div>
+
+      <div className="form-group">
+        <label htmlFor="playback-speed">Playback speed</label>
+        <select
+          id="playback-speed"
+          value={speed}
+          disabled={antState === 'playing'}
+          onChange={(e) => setSpeed(Number(e.target.value))}
+        >
+          {PLAYBACK_SPEEDS.map((s) => (
+            <option key={s} value={s}>
+              {s}×
+            </option>
+          ))}
+        </select>
       </div>
 
       <div className="button-group">

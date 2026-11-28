@@ -36,7 +36,7 @@ export interface FitCastAPI {
   startBroadcast: () => Promise<{ status: string }>;
   stopBroadcast: () => Promise<{ status: string }>;
   /** `endOffset` stops playback partway through the ride; omit to run to the end. */
-  startPlayback: (options: { startOffset: number; endOffset?: number }) => Promise<{ status: string }>;
+  startPlayback: (options: { startOffset: number; endOffset?: number; speed?: number }) => Promise<{ status: string }>;
   stopPlayback: () => Promise<{ status: string }>;
   getAntStatus: () => Promise<{
     status: string;
