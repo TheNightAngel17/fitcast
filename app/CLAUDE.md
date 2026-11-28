@@ -63,14 +63,14 @@ The format catalogue and the concrete ffmpeg invocation live in `src/shared/rend
 5. **electron-store** may need `electron-builder` `extraResources` config for production builds
 6. **ANT+ hardware**: Windows CI validates dependency installation and the production build, but real USB hardware and its Zadig driver setup remain unverified.
 7. **`npm run lint` does not work** — the script exists but there is no ESLint config file in the repo. `npm run typecheck` works for JSX now, but still reports one pre-existing error in `fit-parser.ts:78` (`Buffer<ArrayBufferLike>` vs the `Buffer<ArrayBuffer>` that `fit-file-parser`'s types demand).
-8. **Renderer components are untested** — `vitest.config.ts` uses `environment: 'node'` with no jsdom and no `@testing-library/*`. This is why the timeline's chart math lives in `src/shared/timeline.ts` rather than beside the components.
+8. **Renderer components have almost no tests** — jsdom + React Testing Library are wired into vitest (see Environment / Setup) and proven by one smoke test (`StatusBar.test.tsx`), but the real component suite is not written yet. The timeline's chart math still lives in `src/shared/timeline.ts` for historical reasons; it no longer has to.
 
 ## Environment / Setup
 
 - **Node**: v22 LTS (pinned in `.nvmrc`)
 - **Install**: `npm install` (runs `electron-builder install-app-deps` via postinstall for native module rebuild)
 - **Dev**: `npm run dev` — starts electron-vite dev server with hot reload
-- **Test**: `npm test` — runs vitest (shared module tests)
+- **Test**: `npm test` — runs vitest. Files under `src/renderer/**` run in jsdom (via `environmentMatchGlobs` in `vitest.config.ts`) with React Testing Library and `@testing-library/jest-dom` matchers (registered in `vitest.setup.ts`, which also auto-cleans the DOM after each test); everything else (`src/shared/**`) stays on the `node` environment. Put component tests in a `__tests__/` folder beside the component and import `describe`/`it`/`expect` from `vitest` explicitly so `npm run typecheck` is happy (tsconfig does not include vitest globals).
 - **Build**: `npm run build` — production build
 - **Package**: `npm run package` — builds + packages with electron-builder
 
@@ -102,6 +102,8 @@ Not bundled. Install from https://ffmpeg.org/download.html and ensure it's on PA
 | `src/shared/playback-clock.ts` | Pure playback time mapping: `rideTimeAt()`, `normalizeSpeed()`, `PLAYBACK_SPEEDS` |
 | `src/shared/render-formats.ts` | Output format catalogue, frame-rate presets, dimension validation, and the ffmpeg argv |
 | `src/shared/__tests__/` | Unit tests for data model, parser, and timeline math |
+| `src/renderer/src/components/__tests__/` | Renderer component tests (jsdom + RTL); currently a single `StatusBar` smoke test |
+| `vitest.config.ts` / `vitest.setup.ts` | Test config (per-glob environment) and jest-dom/cleanup setup |
 | `src/main/index.ts` | Electron main process, IPC handlers, window creation |
 | `src/main/ant-broadcaster.ts` | ANT+ broadcast logic (simulated mode) with proper accumulators |
 | `src/main/ffmpeg-check.ts` | Runtime ffmpeg detection |
