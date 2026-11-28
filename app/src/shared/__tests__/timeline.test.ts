@@ -12,6 +12,9 @@ import {
   decimateChannel,
   channelExtent,
   clampSelection,
+  clampView,
+  isZoomed,
+  zoomView,
   niceCeiling,
   niceStep,
   zoneColorForValue,
@@ -284,5 +287,41 @@ describe('against the example .fit file', () => {
       );
       expect(bucketMax).toBe(extent.max);
     }
+  });
+});
+
+describe('view zoom', () => {
+  const sel = { start: 100, end: 1100 };
+
+  it('zooms in around the cursor, keeping the anchored time fixed', () => {
+    const v = zoomView(sel, sel, 0.25, -300);
+    expect(v.end - v.start).toBeLessThan(1000);
+    const anchorAfter = v.start + 0.25 * (v.end - v.start);
+    expect(anchorAfter).toBeCloseTo(100 + 0.25 * 1000, 6);
+  });
+
+  it('clamps to the selection when zooming out', () => {
+    const zoomed = zoomView(sel, sel, 0.5, -500);
+    expect(isZoomed(zoomed, sel)).toBe(true);
+    expect(zoomView(zoomed, sel, 0.5, 100000)).toEqual(sel);
+  });
+
+  it('slides back inside when the anchor is at an edge', () => {
+    const v = zoomView({ start: 100, end: 200 }, sel, 0, 200);
+    expect(v.start).toBeGreaterThanOrEqual(sel.start);
+    expect(v.end).toBeLessThanOrEqual(sel.end);
+  });
+
+  it('never zooms below the minimum span', () => {
+    let v = sel;
+    for (let i = 0; i < 100; i++) v = zoomView(v, sel, 0.5, -1000);
+    expect(v.end - v.start).toBeCloseTo(MIN_SELECTION_SECONDS, 6);
+  });
+
+  it('clampView re-fits a stale view when the selection shrinks', () => {
+    const narrow = { start: 100, end: 500 };
+    expect(clampView({ start: 900, end: 1000 }, narrow)).toEqual({ start: 400, end: 500 });
+    expect(clampView(null, narrow)).toEqual(narrow);
+    expect(isZoomed(narrow, narrow)).toBe(false);
   });
 });

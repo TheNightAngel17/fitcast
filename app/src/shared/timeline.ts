@@ -182,6 +182,54 @@ export function clampSelection(sel: RangeSelection, total: number): RangeSelecti
   return { start, end };
 }
 
+/** Wheel-delta to zoom-factor sensitivity (per deltaY pixel). */
+const ZOOM_SENSITIVITY = 0.0015;
+
+/**
+ * Keep a view window inside its selection. A null/undefined view, or one at
+ * least as wide as the selection, means "not zoomed" and returns the selection.
+ * A window narrower than MIN_SELECTION_SECONDS is widened (never past the
+ * selection) and any overhang is slid back inside.
+ */
+export function clampView(
+  view: RangeSelection | null | undefined,
+  selection: RangeSelection
+): RangeSelection {
+  const selSpan = selection.end - selection.start;
+  if (!view || !Number.isFinite(view.start) || !Number.isFinite(view.end)) return selection;
+  const minSpan = Math.min(MIN_SELECTION_SECONDS, selSpan);
+  const span = Math.min(Math.max(view.end - view.start, minSpan), selSpan);
+  if (span >= selSpan) return selection;
+  const start = Math.min(Math.max(view.start, selection.start), selection.end - span);
+  return { start, end: start + span };
+}
+
+/** True when the view is a strict sub-window of the selection. */
+export function isZoomed(view: RangeSelection, selection: RangeSelection): boolean {
+  return view.start > selection.start || view.end < selection.end;
+}
+
+/**
+ * Zoom a view window by a wheel delta, keeping the time under the cursor fixed.
+ * `anchorFrac` is the cursor position across the plot (0 = left, 1 = right);
+ * negative `deltaY` zooms in. The result is clamped to the selection, so
+ * zooming out fully returns the selection itself. View-only: the selection is
+ * never changed.
+ */
+export function zoomView(
+  view: RangeSelection,
+  selection: RangeSelection,
+  anchorFrac: number,
+  deltaY: number
+): RangeSelection {
+  const frac = Math.min(Math.max(Number.isFinite(anchorFrac) ? anchorFrac : 0.5, 0), 1);
+  const span = view.end - view.start;
+  const anchor = view.start + frac * span;
+  const newSpan = span * Math.exp(deltaY * ZOOM_SENSITIVITY);
+  const start = anchor - frac * newSpan;
+  return clampView({ start, end: start + newSpan }, selection);
+}
+
 /** How many gridline intervals the axis helpers aim for. */
 const TARGET_TICKS = 6;
 

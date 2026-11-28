@@ -41,6 +41,7 @@ The format catalogue and the concrete ffmpeg invocation live in `src/shared/rend
 - **Decimation, not raw plotting**: `decimateChannel()` buckets samples into one column per pixel keeping min/max/avg. The 4h fixture is 12,448 samples; the detail chart plots ~1,000 columns. The power envelope uses `max` so peaks survive (unit-tested against the fixture).
 - **X is always `elapsedSeconds`, never sample index** — the parser leaves gaps >5s as real holes, so index-based plotting would compress pauses. `decimateChannel` emits `null` at those holes and the path breaks there.
 - **Zone gradient**: colour depends only on the Y value, so a single vertical `<linearGradient>` with hard stops, clipped to the area path, reproduces the banding at zero per-column cost. It **must** be `gradientUnits="userSpaceOnUse"` — an objectBoundingBox gradient stretches to the path's own bounds and mis-colours any selection that doesn't reach the axis max.
+- **Scroll-to-zoom is view-only**: the wheel over the detail chart narrows a *view window* inside the brushed selection and never touches the selection that render and playback use. Zoom anchors on the cursor, clamps to the selection (zooming out fully returns to it), and resets on double-click, the "Reset zoom" button, or any change to the brushed range. While zoomed the header shows a "Zoomed view" badge. Math is `zoomView`/`clampView`/`isZoomed` in `shared/timeline.ts`; the wheel listener is native (non-passive) so the page does not scroll.
 - **FTP** is a persisted setting (default 250) driving the zones and the threshold line. Without it the chart falls back to a flat accent fill.
 
 ### Electron Architecture
@@ -97,7 +98,7 @@ Not bundled. Install from https://ffmpeg.org/download.html and ensure it's on PA
 |------|------|
 | `src/shared/ride-data.ts` | Core data model: `RideData`, `RideSample`, `sampleAtElapsedSeconds()` |
 | `src/shared/fit-parser.ts` | `.fit` file parsing → `RideData` normalization |
-| `src/shared/timeline.ts` | Pure chart math: `decimateChannel()`, `channelExtent()`, `clampSelection()`, `niceCeiling()`, `zoneColorForValue()` |
+| `src/shared/timeline.ts` | Pure chart math: `decimateChannel()`, `channelExtent()`, `clampSelection()`, `zoomView()`, `clampView()`, `niceCeiling()`, `zoneColorForValue()` |
 | `src/shared/render-formats.ts` | Output format catalogue, frame-rate presets, dimension validation, and the ffmpeg argv |
 | `src/shared/__tests__/` | Unit tests for data model, parser, and timeline math |
 | `src/main/index.ts` | Electron main process, IPC handlers, window creation |
@@ -129,4 +130,4 @@ Not bundled. Install from https://ffmpeg.org/download.html and ensure it's on PA
 5. **Settings persistence**: Wire UI controls for device IDs, output dir, codec defaults to electron-store (FTP is already wired).
 6. **Error state polish**: Better UI error modals for dongle-not-found, driver-not-claimed, etc.
 7. **Playback speed multiplier**: Nice-to-have for faster testing.
-8. **Timeline extras**: scroll-to-zoom on the detail chart, extra channels (cadence/elevation), and snapping the brush to lap markers.
+8. **Timeline extras**: extra channels (cadence/elevation), and snapping the brush to lap markers.

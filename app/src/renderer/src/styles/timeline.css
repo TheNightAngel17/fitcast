@@ -306,3 +306,11 @@
   font-style: italic;
   opacity: 0.75;
 }
+
+.tl-zoom-badge {
+  font-size: 12px;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  padding: 2px 8px;
+}
