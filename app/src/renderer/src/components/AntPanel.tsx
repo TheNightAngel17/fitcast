@@ -1,7 +1,19 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { formatDuration } from '../../../shared/ride-data';
 import type { RangeSelection } from '../../../shared/timeline';
 import { PLAYBACK_SPEEDS } from '../../../shared/playback-clock';
+import {
+  DEFAULT_ANT_DEVICE_IDS,
+  validateAntDeviceIds,
+  parseDeviceIdInput,
+} from '../../../shared/settings-validation';
+import type { AntDeviceIds } from '../../../shared/settings-validation';
+
+const DEVICE_ID_FIELDS: ReadonlyArray<{ key: keyof AntDeviceIds; label: string }> = [
+  { key: 'power', label: 'Power' },
+  { key: 'heartRate', label: 'Heart rate' },
+  { key: 'cadence', label: 'Cadence' },
+];
 
 export type AntState = 'idle' | 'broadcasting' | 'playing';
 
@@ -30,7 +42,54 @@ export function AntPanel({
   antStatus,
   setStatus,
 }: Props): React.ReactElement {
+  // Device IDs are edited as text so a half-typed value doesn't fight the user;
+  // only a fully valid set is persisted, and an invalid one blocks broadcasting.
+  const [idText, setIdText] = useState<Record<keyof AntDeviceIds, string>>({
+    power: String(DEFAULT_ANT_DEVICE_IDS.power),
+    heartRate: String(DEFAULT_ANT_DEVICE_IDS.heartRate),
+    cadence: String(DEFAULT_ANT_DEVICE_IDS.cadence),
+  });
+  const parsedIds = {
+    power: parseDeviceIdInput(idText.power),
+    heartRate: parseDeviceIdInput(idText.heartRate),
+    cadence: parseDeviceIdInput(idText.cadence),
+  };
+  const idError = validateAntDeviceIds(parsedIds);
+
+  useEffect(() => {
+    window.fitcast
+      .getAntDeviceIds()
+      .then((ids) =>
+        setIdText({
+          power: String(ids.power),
+          heartRate: String(ids.heartRate),
+          cadence: String(ids.cadence),
+        })
+      )
+      .catch(() => undefined);
+  }, []);
+
+  const handleIdChange = useCallback(
+    (key: keyof AntDeviceIds, value: string) => {
+      const next = { ...idText, [key]: value };
+      setIdText(next);
+      const ids = {
+        power: parseDeviceIdInput(next.power),
+        heartRate: parseDeviceIdInput(next.heartRate),
+        cadence: parseDeviceIdInput(next.cadence),
+      };
+      if (validateAntDeviceIds(ids) === null) {
+        window.fitcast.setAntDeviceIds(ids).catch(() => undefined);
+      }
+    },
+    [idText]
+  );
+
   const handleStartBroadcast = useCallback(async () => {
+    if (idError) {
+      setStatus({ message: idError, type: 'error' });
+      return;
+    }
     try {
       await window.fitcast.startBroadcast();
       setAntState('broadcasting');
@@ -41,7 +100,7 @@ export function AntPanel({
         type: 'error',
       });
     }
-  }, [setAntState, setStatus]);
+  }, [idError, setAntState, setStatus]);
 
   const handleStopBroadcast = useCallback(async () => {
     try {
@@ -122,6 +181,25 @@ export function AntPanel({
       )}
 
       <div className="form-group">
+        <label>Device IDs</label>
+        <div style={{ display: 'flex', gap: '8px' }}>
+          {DEVICE_ID_FIELDS.map(({ key, label }) => (
+            <div key={key} style={{ flex: 1 }}>
+              <small>{label}</small>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={idText[key]}
+                disabled={antState !== 'idle'}
+                onChange={(e) => handleIdChange(key, e.target.value)}
+              />
+            </div>
+          ))}
+        </div>
+        {idError && <div className="form-error">{idError}</div>}
+      </div>
+
+      <div className="form-group">
         <label>Playback range (set on the timeline)</label>
         <div className="range-readout">
           {formatDuration(selection.start)} → {formatDuration(selection.end)} ·{' '}
@@ -147,7 +225,7 @@ export function AntPanel({
 
       <div className="button-group">
         {antState === 'idle' && (
-          <button className="btn-success" onClick={handleStartBroadcast}>
+          <button className="btn-success" onClick={handleStartBroadcast} disabled={idError !== null}>
             Start Broadcasting
           </button>
         )}

@@ -3,6 +3,7 @@
  */
 
 import Store from 'electron-store';
+import { DEFAULT_ANT_DEVICE_IDS } from '../shared/settings-validation';
 import { DEFAULT_RENDER_FORMAT_ID, DEFAULT_FRAME_RATE_ID } from '../shared/render-formats';
 
 export interface AppSettings {
@@ -41,11 +42,7 @@ export class SettingsStore {
         codec: DEFAULT_RENDER_FORMAT_ID,
         resolution: { width: 1920, height: 1080 },
         fps: DEFAULT_FRAME_RATE_ID,
-        antDeviceIds: {
-          power: 12345,
-          heartRate: 12346,
-          cadence: 12347,
-        },
+        antDeviceIds: { ...DEFAULT_ANT_DEVICE_IDS },
         antSimulated: true,
         ftp: 250,
       },

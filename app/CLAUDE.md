@@ -12,8 +12,12 @@ Technical reference for the Electron app itself — architecture decisions, envi
 ### ANT+ Library: `incyclist-ant-plus` (real hardware + simulated fallback)
 - **Hardware path**: `AntBroadcaster` opens `AntDevice` from `incyclist-ant-plus/lib/bindings`, configures three TX channels (power 0x0B, HR 0x78, cadence 0x7A), and sends real ANT+ broadcast payloads at 4Hz via `antDevice.write()`.
 - **Simulated fallback**: If `AntDevice.open()` fails (no dongle, wrong driver), broadcaster automatically falls back to logging payloads at the correct cadence. UI behaviour is identical.
+<<<<<<< HEAD
 - **Device IDs**: Passed from electron-store settings at broadcast start. Defaults: power=12345, HR=12346, cadence=12347.
 - **Playback speed (1x/2x/5x/10x)**: Broadcast message cadence stays at spec (4 Hz wall-clock, drift-corrected scheduler unchanged); ride time advances at N x, so each tick samples further along the ride (`rideTimeAt()` in `src/shared/playback-clock.ts`). Accumulators/event counts are advanced per broadcast message (not per ride second), so they stay spec-consistent at any speed; receivers derive rpm/bpm/avg power from deltas, which are unaffected. Speed is passed via `startPlayback({ speed })`; unsupported values fall back to 1x.
+=======
+- **Device IDs**: Persisted in electron-store (editable in the ANT+ panel, locked while broadcasting) and read at broadcast start. Defaults: power=12345, HR=12346, cadence=12347. Rules live in `src/shared/settings-validation.ts`: integers 1–65535, all three distinct; `ant:setDeviceIds` and the renderer both reject violations, and `resolveAntDeviceIds()` maps any bad stored value back to the defaults (like `resolveRenderFormat()`).
+>>>>>>> worktree-agent-ae2673f7f881c70c9
 - **Windows driver**: ANT USB-m Stick (VID=0x0fcf PID=0x1009) confirmed working with libusbK driver via Zadig. Use `node scripts/check-ant-device.mjs` to verify device is visible and openable.
 - **Broadcast payload format**: `Messages.broadcastData([channelNo, ...8 data bytes])` — channel number is the first byte of the payload array.
 - **CSP in dev**: `webRequest.onHeadersReceived` CSP override is skipped in dev mode (when `ELECTRON_RENDERER_URL` is set) so Vite HMR works.
@@ -99,7 +103,11 @@ Not bundled. Install from https://ffmpeg.org/download.html and ensure it's on PA
 | `src/shared/ride-data.ts` | Core data model: `RideData`, `RideSample`, `sampleAtElapsedSeconds()` |
 | `src/shared/fit-parser.ts` | `.fit` file parsing → `RideData` normalization |
 | `src/shared/timeline.ts` | Pure chart math: `decimateChannel()`, `channelExtent()`, `clampSelection()`, `niceCeiling()`, `zoneColorForValue()` |
+<<<<<<< HEAD
 | `src/shared/playback-clock.ts` | Pure playback time mapping: `rideTimeAt()`, `normalizeSpeed()`, `PLAYBACK_SPEEDS` |
+=======
+| `src/shared/settings-validation.ts` | Pure validation/fallback for ANT+ device IDs and the render output folder (`validateOutputDir` takes an fs probe from main) |
+>>>>>>> worktree-agent-ae2673f7f881c70c9
 | `src/shared/render-formats.ts` | Output format catalogue, frame-rate presets, dimension validation, and the ffmpeg argv |
 | `src/shared/__tests__/` | Unit tests for data model, parser, and timeline math |
 | `src/renderer/src/components/__tests__/` | Renderer component tests (jsdom + RTL); currently a single `StatusBar` smoke test |
@@ -130,7 +138,7 @@ Not bundled. Install from https://ffmpeg.org/download.html and ensure it's on PA
 2. **Real ANT+ broadcasting**: Install `incyclist-ant-plus`, wire up real USB stick connection using the existing accumulator logic. Test against EBC.
 3. **Built-in component pack**: design and build the components a modder's plugin API is measured against (#16) — power gauge, HR zone bar, cadence, etc., each rendered independently rather than composited into one overlay.
 4. **OBS websocket integration**: `obs-websocket-js` for auto-start/stop recording sync.
-5. **Settings persistence**: Wire UI controls for device IDs, output dir, codec defaults to electron-store (FTP is already wired).
+5. **Settings persistence**: Device IDs and output dir are wired (the output folder is re-checked for existence/writability on load, on pick, and in `render:start`). Codec/fps/resolution defaults remain, waiting on the render grid (#43).
 6. **Error state polish**: Better UI error modals for dongle-not-found, driver-not-claimed, etc.
 7. **Playback speed multiplier**: Nice-to-have for faster testing.
 8. **Timeline extras**: scroll-to-zoom on the detail chart, extra channels (cadence/elevation), and snapping the brush to lap markers.

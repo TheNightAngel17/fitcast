@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import type { RideData } from '../../../shared/ride-data';
 import { formatDuration } from '../../../shared/ride-data';
 import type { RangeSelection } from '../../../shared/timeline';
@@ -26,7 +26,27 @@ export function RenderPanel({ rideData, selection, setStatus }: Props): React.Re
   const [height, setHeight] = useState(1080);
   const [frameRateId, setFrameRateId] = useState<string>(DEFAULT_FRAME_RATE_ID);
   const [outputDir, setOutputDir] = useState('');
+  const [outputDirError, setOutputDirError] = useState<string | null>(null);
   const [rendering, setRendering] = useState(false);
+
+  // Restore the saved folder, re-checking it: it may have been deleted or
+  // become read-only since last run. A bad one is shown with its error, never fatal.
+  useEffect(() => {
+    let cancelled = false;
+    window.fitcast
+      .getSetting('outputDir')
+      .then(async (saved) => {
+        if (cancelled || typeof saved !== 'string' || saved.length === 0) return;
+        const err = await window.fitcast.checkOutputDir(saved);
+        if (cancelled) return;
+        setOutputDir(saved);
+        setOutputDirError(err);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const startOffset = Math.round(selection.start);
   const duration = Math.round(selection.end - selection.start);
@@ -38,12 +58,24 @@ export function RenderPanel({ rideData, selection, setStatus }: Props): React.Re
 
   const handleChooseDir = useCallback(async () => {
     const dir = await window.fitcast.chooseOutputDir();
-    if (dir) setOutputDir(dir);
+    if (!dir) return;
+    setOutputDir(dir);
+    const err = await window.fitcast.checkOutputDir(dir);
+    setOutputDirError(err);
+    if (!err) await window.fitcast.setSetting('outputDir', dir);
   }, []);
 
   const handleRender = useCallback(async () => {
     if (!outputDir) {
       setStatus({ message: 'Please choose an output directory first', type: 'warning' });
+      return;
+    }
+
+    // Re-check right before starting: the folder may have changed since it was picked.
+    const dirError = await window.fitcast.checkOutputDir(outputDir);
+    setOutputDirError(dirError);
+    if (dirError) {
+      setStatus({ message: dirError, type: 'error' });
       return;
     }
 
@@ -156,6 +188,7 @@ export function RenderPanel({ rideData, selection, setStatus }: Props): React.Re
           Output: {outputDir ? resolveOutputTarget(outputDir, format).path : '(not set)'}
         </label>
       </div>
+      {outputDirError && outputDir && <div className="form-error">{outputDirError}</div>}
 
       <div className="button-group">
         <button className="btn-secondary" onClick={handleChooseDir}>
@@ -164,7 +197,7 @@ export function RenderPanel({ rideData, selection, setStatus }: Props): React.Re
         <button
           className="btn-primary"
           onClick={handleRender}
-          disabled={rendering || !outputDir || dimensionError !== null}
+          disabled={rendering || !outputDir || outputDirError !== null || dimensionError !== null}
         >
           {rendering ? 'Rendering...' : 'Render'}
         </button>

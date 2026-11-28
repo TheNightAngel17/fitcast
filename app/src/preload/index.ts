@@ -31,6 +31,8 @@ export interface FitCastAPI {
   }) => Promise<{ status: string; message?: string }>;
   cancelRender: () => Promise<void>;
   chooseOutputDir: () => Promise<string | null>;
+  /** Validation problem for an output folder (missing / not writable), or null when usable. */
+  checkOutputDir: (dir: string) => Promise<string | null>;
 
   // ANT+ Broadcasting
   startBroadcast: () => Promise<{ status: string }>;
@@ -64,6 +66,7 @@ const api: FitCastAPI = {
   startRender: (options) => ipcRenderer.invoke('render:start', options),
   cancelRender: () => ipcRenderer.invoke('render:cancel'),
   chooseOutputDir: () => ipcRenderer.invoke('dialog:chooseOutputDir'),
+  checkOutputDir: (dir) => ipcRenderer.invoke('settings:checkOutputDir', dir),
 
   startBroadcast: () => ipcRenderer.invoke('ant:startBroadcast'),
   stopBroadcast: () => ipcRenderer.invoke('ant:stopBroadcast'),
