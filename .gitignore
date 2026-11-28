@@ -26,3 +26,6 @@ coverage/
 
 # Rendered output
 output/
+
+# Hardware validation run logs
+hardware-runs/
