@@ -220,9 +220,9 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle(
     'ant:startPlayback',
-    async (_event, options: { startOffset: number; endOffset?: number }) => {
+    async (_event, options: { startOffset: number; endOffset?: number; speed?: number }) => {
       if (!currentRideData) throw new Error('No ride data loaded');
-      return antBroadcaster.startPlayback(options.startOffset, options.endOffset);
+      return antBroadcaster.startPlayback(options.startOffset, options.endOffset, options.speed);
     }
   );
 
