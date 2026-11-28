@@ -265,5 +265,8 @@ function registerIpcHandlers(): void {
     settings.set('antDeviceIds', ids);
   });
 
+  ipcMain.handle('settings:getRender', () => settings.getRenderSettings());
+  ipcMain.handle('settings:setRender', (_event, patch: unknown) => settings.setRenderSettings(patch));
+
   ipcMain.handle('settings:checkOutputDir', (_event, dir: unknown) => checkOutputDir(dir));
 }

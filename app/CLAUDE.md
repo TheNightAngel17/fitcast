@@ -102,6 +102,7 @@ Not bundled. Install from https://ffmpeg.org/download.html and ensure it's on PA
 | `src/shared/playback-clock.ts` | Pure playback time mapping: `rideTimeAt()`, `normalizeSpeed()`, `PLAYBACK_SPEEDS` |
 | `src/shared/ant-status.ts` | Broadcaster status shape (`AntBroadcastState`) and `describeAntMode()` hardware-vs-simulated label logic |
 | `src/shared/settings-validation.ts` | Pure validation/fallback for ANT+ device IDs and the render output folder (`validateOutputDir` takes an fs probe from main) |
+| `src/shared/render-settings.ts` | Pure sanitize/resolve/validate for persisted render settings (#17): global `baseName`/`codec`/`fps`, `resolution` as new-row default width, and the `rows` array (`{ pluginId, componentId, width, height, suffix, options }`); suffix uniqueness validation |
 | `src/shared/timeline.ts` | Pure chart math: `decimateChannel()`, `channelExtent()`, `clampSelection()`, `zoomView()`, `clampView()`, `niceCeiling()`, `zoneColorForValue()` |
 | `src/shared/render-formats.ts` | Output format catalogue, frame-rate presets, dimension validation, and the ffmpeg argv |
 | `src/shared/plugin-contract.ts` | Overlay plugin contract (#41): manifest/context types, `validateManifest()`, `roundToEven()`, `resolveOutputSize()`. Author docs: `docs/plugin-api.md` |
@@ -134,7 +135,7 @@ Not bundled. Install from https://ffmpeg.org/download.html and ensure it's on PA
 2. **Real ANT+ broadcasting**: Install `incyclist-ant-plus`, wire up real USB stick connection using the existing accumulator logic. Test against EBC.
 3. **Built-in component pack**: design and build the components a modder's plugin API is measured against (#16) â€” power gauge, HR zone bar, cadence, etc., each rendered independently rather than composited into one overlay.
 4. **OBS websocket integration**: `obs-websocket-js` for auto-start/stop recording sync.
-5. **Settings persistence**: Device IDs and output dir are wired (the output folder is re-checked for existence/writability on load, on pick, and in `render:start`). Codec/fps/resolution defaults remain, waiting on the render grid (#43).
+5. **Settings persistence**: Device IDs and output dir are wired (the output folder is re-checked for existence/writability on load, on pick, and in `render:start`). Render settings are persisted too: `getRenderSettings()`/`setRenderSettings()` (IPC `settings:getRender`/`settings:setRender`) resolve everything through `src/shared/render-settings.ts` — bad stored values fall back to defaults, a stored `'vp9'` becomes the default format, and rows with unresolvable pluginId/componentId are preserved (shown unresolved by the grid, #42/#43), never dropped. `resolution` is only the default width for a new row. The grid UI itself is #43; `RenderPanel` still drives a single output from local state.
 6. **Error state polish**: Better UI error modals for dongle-not-found, driver-not-claimed, etc.
 7. **Playback speed multiplier**: Nice-to-have for faster testing.
 8. **Timeline extras**: extra channels (cadence/elevation), and snapping the brush to lap markers.
