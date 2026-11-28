@@ -17,6 +17,7 @@
     "lint": "eslint . --ext .ts,.tsx",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:hardware": "vite-node scripts/hardware/run.ts --",
     "postinstall": "electron-builder install-app-deps",
     "typecheck": "tsc --noEmit"
   },
