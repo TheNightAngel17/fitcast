@@ -5,8 +5,9 @@
 
 import { app, BrowserWindow, ipcMain, dialog } from 'electron';
 import { join, dirname } from 'path';
-import { readFile, stat, access } from 'fs/promises';
-import { existsSync, constants as fsConstants } from 'fs';
+import { readFile, stat, writeFile, unlink } from 'fs/promises';
+import { existsSync } from 'fs';
+import { randomUUID } from 'crypto';
 import log from 'electron-log/main';
 import { parseFitFile } from '../shared/fit-parser';
 import type { RideData } from '../shared/ride-data';
@@ -18,6 +19,7 @@ import {
   validateOutputDir,
 } from '../shared/settings-validation';
 import type { OutputDirProbe } from '../shared/settings-validation';
+import type { PlaybackSpeed } from '../shared/playback-clock';
 import { AntBroadcaster } from './ant-broadcaster';
 import { checkFfmpeg } from './ffmpeg-check';
 import { SettingsStore } from './settings';
@@ -106,8 +108,11 @@ async function checkOutputDir(dir: unknown): Promise<string | null> {
     probe.exists = true;
     probe.isDirectory = s.isDirectory();
     if (probe.isDirectory) {
-      await access(dir, fsConstants.W_OK);
+      // access(W_OK) ignores ACLs on Windows, so prove writability by actually writing.
+      const probeFile = join(dir, `.fitcast-write-test-${randomUUID()}.tmp`);
+      await writeFile(probeFile, '', { flag: 'wx' });
       probe.writable = true;
+      await unlink(probeFile).catch(() => undefined);
     }
   } catch {
     // leave the probe as observed so far
@@ -236,7 +241,7 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle(
     'ant:startPlayback',
-    async (_event, options: { startOffset: number; endOffset?: number; speed?: number }) => {
+    async (_event, options: { startOffset: number; endOffset?: number; speed?: PlaybackSpeed }) => {
       if (!currentRideData) throw new Error('No ride data loaded');
       return antBroadcaster.startPlayback(options.startOffset, options.endOffset, options.speed);
     }

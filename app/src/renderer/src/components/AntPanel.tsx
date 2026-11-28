@@ -2,18 +2,15 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { formatDuration } from '../../../shared/ride-data';
 import type { RangeSelection } from '../../../shared/timeline';
 import { PLAYBACK_SPEEDS } from '../../../shared/playback-clock';
+import type { PlaybackSpeed } from '../../../shared/playback-clock';
 import {
   DEFAULT_ANT_DEVICE_IDS,
+  ID_FIELDS,
+  idsToText,
+  parseIdTexts,
   validateAntDeviceIds,
-  parseDeviceIdInput,
 } from '../../../shared/settings-validation';
 import type { AntDeviceIds } from '../../../shared/settings-validation';
-
-const DEVICE_ID_FIELDS: ReadonlyArray<{ key: keyof AntDeviceIds; label: string }> = [
-  { key: 'power', label: 'Power' },
-  { key: 'heartRate', label: 'Heart rate' },
-  { key: 'cadence', label: 'Cadence' },
-];
 
 export type AntState = 'idle' | 'broadcasting' | 'playing';
 
@@ -44,28 +41,13 @@ export function AntPanel({
 }: Props): React.ReactElement {
   // Device IDs are edited as text so a half-typed value doesn't fight the user;
   // only a fully valid set is persisted, and an invalid one blocks broadcasting.
-  const [idText, setIdText] = useState<Record<keyof AntDeviceIds, string>>({
-    power: String(DEFAULT_ANT_DEVICE_IDS.power),
-    heartRate: String(DEFAULT_ANT_DEVICE_IDS.heartRate),
-    cadence: String(DEFAULT_ANT_DEVICE_IDS.cadence),
-  });
-  const parsedIds = {
-    power: parseDeviceIdInput(idText.power),
-    heartRate: parseDeviceIdInput(idText.heartRate),
-    cadence: parseDeviceIdInput(idText.cadence),
-  };
-  const idError = validateAntDeviceIds(parsedIds);
+  const [idText, setIdText] = useState(idsToText(DEFAULT_ANT_DEVICE_IDS));
+  const idError = validateAntDeviceIds(parseIdTexts(idText));
 
   useEffect(() => {
     window.fitcast
       .getAntDeviceIds()
-      .then((ids) =>
-        setIdText({
-          power: String(ids.power),
-          heartRate: String(ids.heartRate),
-          cadence: String(ids.cadence),
-        })
-      )
+      .then((ids) => setIdText(idsToText(ids)))
       .catch(() => undefined);
   }, []);
 
@@ -73,11 +55,7 @@ export function AntPanel({
     (key: keyof AntDeviceIds, value: string) => {
       const next = { ...idText, [key]: value };
       setIdText(next);
-      const ids = {
-        power: parseDeviceIdInput(next.power),
-        heartRate: parseDeviceIdInput(next.heartRate),
-        cadence: parseDeviceIdInput(next.cadence),
-      };
+      const ids = parseIdTexts(next);
       if (validateAntDeviceIds(ids) === null) {
         window.fitcast.setAntDeviceIds(ids).catch(() => undefined);
       }
@@ -115,7 +93,7 @@ export function AntPanel({
     }
   }, [setAntState, setStatus]);
 
-  const [speed, setSpeed] = useState<number>(1);
+  const [speed, setSpeed] = useState<PlaybackSpeed>(1);
 
   const handleStartPlayback = useCallback(async () => {
     try {
@@ -183,7 +161,7 @@ export function AntPanel({
       <div className="form-group">
         <label>Device IDs</label>
         <div style={{ display: 'flex', gap: '8px' }}>
-          {DEVICE_ID_FIELDS.map(({ key, label }) => (
+          {ID_FIELDS.map(({ key, label }) => (
             <div key={key} style={{ flex: 1 }}>
               <small>{label}</small>
               <input
@@ -213,7 +191,7 @@ export function AntPanel({
           id="playback-speed"
           value={speed}
           disabled={antState === 'playing'}
-          onChange={(e) => setSpeed(Number(e.target.value))}
+          onChange={(e) => setSpeed(Number(e.target.value) as PlaybackSpeed)}
         >
           {PLAYBACK_SPEEDS.map((s) => (
             <option key={s} value={s}>

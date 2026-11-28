@@ -6,6 +6,9 @@ import {
   resolveAntDeviceIds,
   parseDeviceIdInput,
   validateOutputDir,
+  ID_FIELDS,
+  idsToText,
+  parseIdTexts,
 } from '../settings-validation';
 
 describe('ANT+ device IDs', () => {
@@ -71,5 +74,25 @@ describe('validateOutputDir', () => {
     expect(validateOutputDir('/x', null)).toMatch(/does not exist/);
     expect(validateOutputDir('/x', { ...ok, isDirectory: false })).toMatch(/not a folder/);
     expect(validateOutputDir('/x', { ...ok, writable: false })).toMatch(/not writable/);
+  });
+});
+
+describe('ID text helpers', () => {
+  it('lists the three fields in order', () => {
+    expect(ID_FIELDS.map((f) => f.key)).toEqual(['power', 'heartRate', 'cadence']);
+  });
+  it('round-trips ids through text', () => {
+    expect(idsToText(DEFAULT_ANT_DEVICE_IDS)).toEqual({
+      power: '12345',
+      heartRate: '12346',
+      cadence: '12347',
+    });
+    expect(parseIdTexts(idsToText(DEFAULT_ANT_DEVICE_IDS))).toEqual(DEFAULT_ANT_DEVICE_IDS);
+  });
+  it('maps bad text to NaN', () => {
+    const r = parseIdTexts({ power: '', heartRate: 'x1', cadence: ' 7 ' });
+    expect(r.power).toBeNaN();
+    expect(r.heartRate).toBeNaN();
+    expect(r.cadence).toBe(7);
   });
 });

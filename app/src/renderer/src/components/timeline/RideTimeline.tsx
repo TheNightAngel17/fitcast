@@ -40,7 +40,9 @@ export function RideTimeline({
   const handleZoom = useCallback(
     (anchorFrac: number, deltaY: number) => {
       const next = zoomView(view, selection, anchorFrac, deltaY);
+      if (next.start === view.start && next.end === view.end) return false;
       setZoomWindow(isZoomed(next, selection) ? next : null);
+      return true;
     },
     [view, selection]
   );

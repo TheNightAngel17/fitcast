@@ -218,10 +218,15 @@ export class AntBroadcaster {
     this.closeChannels().catch(() => {});
   }
 
+  /** Ride-time position (seconds) for the playback that began at `startTime` (wall-clock ms). */
+  private currentRideTime(startTime: number): number {
+    return rideTimeAt(this.playbackOffset, Date.now() - startTime, this.playbackSpeed);
+  }
+
   getStatus(): BroadcastState {
     let elapsed = 0;
     if (this.playbackStartTime !== null) {
-      elapsed = rideTimeAt(this.playbackOffset, Date.now() - this.playbackStartTime, this.playbackSpeed);
+      elapsed = this.currentRideTime(this.playbackStartTime);
     }
     return {
       status: this.status,
@@ -322,7 +327,7 @@ export class AntBroadcaster {
 
       // Update values from ride data if playing
       if (this.status === 'playing' && this.rideData && this.playbackStartTime) {
-        const elapsed = rideTimeAt(this.playbackOffset, Date.now() - this.playbackStartTime, this.playbackSpeed);
+        const elapsed = this.currentRideTime(this.playbackStartTime);
         // Compare elapsed time directly rather than waiting for a null sample:
         // sampleAtElapsedSeconds clamps past the last sample and returns a copy,
         // so it never signals the end of the ride on its own.

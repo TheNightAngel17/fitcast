@@ -28,8 +28,8 @@ interface Props {
   height: number;
   padLeft: number;
   padRight: number;
-  /** Wheel over the plot: cursor position across the plot (0..1) and wheel deltaY. */
-  onZoom: (anchorFrac: number, deltaY: number) => void;
+  /** Wheel over the plot: cursor position across the plot (0..1) and wheel deltaY. Returns true when the zoom view changed (the page is then kept from scrolling). */
+  onZoom: (anchorFrac: number, deltaY: number) => boolean;
   /** Double-click on the plot. */
   onResetZoom: () => void;
 }
@@ -73,11 +73,11 @@ export function DetailChart({
     const el = hitRef.current;
     if (!el) return;
     const handler = (e: WheelEvent): void => {
-      e.preventDefault();
       const rect = el.getBoundingClientRect();
       if (rect.width <= 0) return;
       const delta = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
-      onZoomRef.current((e.clientX - rect.left) / rect.width, delta);
+      // Only swallow the wheel when it actually zoomed; otherwise let the page scroll.
+      if (onZoomRef.current((e.clientX - rect.left) / rect.width, delta)) e.preventDefault();
     };
     el.addEventListener('wheel', handler, { passive: false });
     return () => el.removeEventListener('wheel', handler);

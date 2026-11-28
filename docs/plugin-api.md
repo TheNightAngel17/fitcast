@@ -41,7 +41,7 @@ Resolve `renderFrame` only after your DOM/canvas changes are in place. The host 
 | `channels` | Which channels the ride actually has (`power`, `heartRate`, `cadence`, ...). Check before drawing one. |
 | `selection` | `{ start, end }` of the rendered range, in ride elapsed seconds. |
 | `ftp` | Rider's functional threshold power in watts. |
-| `options` | Resolved option values (see below), keyed by option `key`. |
+| `options` | Resolved option values (defaults overlaid with the user's overrides by the host's `resolveOptions()`; see below), keyed by option `key`. |
 | `box` | `{ width, height }` of your pixel box. For `scale` this is the design size; for `responsive` the real output size. |
 | `sampleAtElapsedSeconds(samples, s)` | The host's interpolating lookup. Returns the linearly interpolated sample at ride-elapsed second `s`, or `null` outside the ride. It is the same function FitCast's playback uses, so use it rather than writing your own interpolation. |
 

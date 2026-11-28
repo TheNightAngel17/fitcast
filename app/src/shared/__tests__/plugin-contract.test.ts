@@ -4,6 +4,8 @@ import {
   validateManifest,
   roundToEven,
   resolveOutputSize,
+  resolveOptions,
+  isSafeRelativePath,
 } from '../plugin-contract';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -91,7 +93,22 @@ describe('validateManifest', () => {
     const s = manifest();
     s.components[0].sizing = 'stretch';
     expect(errorsOf(s).join()).toContain('"sizing"');
-    for (const entry of ['../x.html', '/abs.html', 'C:\\x.html', 'a/../../x.html']) {
+    for (const entry of [
+      '../x.html',
+      '/abs.html',
+      'C:\\x.html',
+      'a/../../x.html',
+      'http://evil/x.html',
+      'file:///etc/x.html',
+      'data:text/html,hi',
+      'javascript:alert(1)',
+      'a//b.html',
+      'a/b/',
+      './x.html',
+      'a\\..\\x.html',
+      '..\\x.html',
+      'a/b\0.html',
+    ]) {
       const m = manifest();
       m.components[0].entry = entry;
       expect(errorsOf(m).join()).toContain('"entry"');
@@ -205,5 +222,61 @@ describe('resolveOutputSize', () => {
       deviceScaleFactor: 1,
       adjusted: true,
     });
+  });
+});
+
+describe('isSafeRelativePath', () => {
+  it('accepts plain relative paths', () => {
+    expect(isSafeRelativePath('index.html')).toBe(true);
+    expect(isSafeRelativePath('power-gauge/index.html')).toBe(true);
+  });
+  it('rejects schemes, backslashes and empty segments', () => {
+    for (const p of ['', 'a:b', 'a\\b.html', 'a//b', '/a', 'a/', '.']) {
+      expect(isSafeRelativePath(p)).toBe(false);
+    }
+  });
+});
+
+describe('resolveOptions', () => {
+  const component = {
+    options: [
+      { key: 'max', label: 'Max', type: 'number' as const, default: 400 },
+      { key: 'mode', label: 'Mode', type: 'enum' as const, choices: ['a', 'b'], default: 'a' },
+      { key: 'show', label: 'Show', type: 'boolean' as const, default: true },
+      { key: 'tint', label: 'Tint', type: 'color' as const, default: '#fff' },
+      { key: 'title', label: 'Title', type: 'text' as const, default: 'Hi' },
+    ],
+  };
+  it('returns defaults with no overrides', () => {
+    expect(resolveOptions(component, undefined)).toEqual({
+      max: 400,
+      mode: 'a',
+      show: true,
+      tint: '#fff',
+      title: 'Hi',
+    });
+  });
+  it('overlays valid overrides', () => {
+    const r = resolveOptions(component, {
+      max: 250,
+      mode: 'b',
+      show: false,
+      tint: '#000000',
+      title: 'X',
+    });
+    expect(r).toEqual({ max: 250, mode: 'b', show: false, tint: '#000000', title: 'X' });
+  });
+  it('ignores unknown keys and falls back on wrong-typed values', () => {
+    const r = resolveOptions(component, {
+      nope: 1,
+      max: '9',
+      mode: 'zzz',
+      show: 'yes',
+      tint: 'red',
+      title: 5,
+    });
+    expect(r).toEqual({ max: 400, mode: 'a', show: true, tint: '#fff', title: 'Hi' });
+    expect('nope' in r).toBe(false);
+    expect(resolveOptions(component, { max: NaN }).max).toBe(400);
   });
 });

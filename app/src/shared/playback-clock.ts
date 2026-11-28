@@ -17,8 +17,3 @@ export function normalizeSpeed(speed: unknown): PlaybackSpeed {
 export function rideTimeAt(startOffset: number, wallMs: number, speed: number): number {
   return startOffset + (Math.max(0, wallMs) / 1000) * speed;
 }
-
-/** Wall-clock seconds needed to play `rideSeconds` of ride at `speed`. */
-export function wallSecondsFor(rideSeconds: number, speed: number): number {
-  return rideSeconds / speed;
-}

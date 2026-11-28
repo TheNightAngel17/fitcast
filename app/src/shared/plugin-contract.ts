@@ -103,7 +103,7 @@ export interface PluginContext {
   selection: { start: number; end: number };
   /** Functional threshold power in watts. */
   ftp: number;
-  /** Resolved option values: defaults overlaid with the row's overrides. Passed through untouched. */
+  /** Resolved option values: build with `resolveOptions()` (defaults overlaid with the row's overrides). Passed through untouched. */
   options: Record<string, OptionValue>;
   /** The component's pixel box: the design size for `scale`, the real output size for `responsive`. */
   box: { width: number; height: number };
@@ -148,10 +148,16 @@ export function apiVersionMismatchMessage(found: unknown, supported: number): st
   return `Plugin manifest declares apiVersion ${String(found)}, but this version of FitCast implements apiVersion ${supported}.`;
 }
 
-/** Entry must be a relative path that stays inside the pack folder. */
-function isSafeRelativePath(p: string): boolean {
-  if (p.startsWith('/') || p.startsWith('\\') || /^[a-zA-Z]:/.test(p)) return false;
-  return !p.split(/[\\/]/).includes('..');
+/**
+ * Entry must be a plain forward-slash relative path that stays inside the pack
+ * folder: no URL scheme or drive letter (any colon), no backslashes, no NUL or
+ * control characters, and no empty, `.` or `..` segments.
+ */
+export function isSafeRelativePath(p: string): boolean {
+  if (p.includes(':') || p.includes('\\')) return false;
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f]/.test(p)) return false;
+  return p.split('/').every((seg) => seg !== '' && seg !== '.' && seg !== '..');
 }
 
 function validateOption(raw: unknown, where: string, errors: string[]): OptionDef | null {
@@ -305,6 +311,44 @@ export function validateManifest(
       components,
     },
   };
+}
+
+// ---------------------------------------------------------------------------
+// Options
+// ---------------------------------------------------------------------------
+
+function matchesOptionType(def: OptionDef, value: unknown): value is OptionValue {
+  switch (def.type) {
+    case 'number':
+      return typeof value === 'number' && Number.isFinite(value);
+    case 'boolean':
+      return typeof value === 'boolean';
+    case 'text':
+      return typeof value === 'string';
+    case 'color':
+      return typeof value === 'string' && HEX_COLOR.test(value);
+    case 'enum':
+      return typeof value === 'string' && def.choices.includes(value);
+  }
+}
+
+/**
+ * Resolve a component's option values: each declared option's default,
+ * overlaid with the row's override when it has the right type. Unknown keys are
+ * ignored; a wrong-typed (or out-of-choices) override falls back to the default.
+ * The result is what the host passes as `context.options`.
+ */
+export function resolveOptions(
+  component: Pick<ComponentManifest, 'options'>,
+  overrides: unknown,
+): Record<string, OptionValue> {
+  const over = isRecord(overrides) ? overrides : {};
+  const out: Record<string, OptionValue> = {};
+  for (const def of component.options) {
+    const v = over[def.key];
+    out[def.key] = matchesOptionType(def, v) ? v : def.default;
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------

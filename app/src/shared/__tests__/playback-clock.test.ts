@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeSpeed, rideTimeAt, wallSecondsFor } from '../playback-clock';
+import { normalizeSpeed, rideTimeAt } from '../playback-clock';
 
 describe('playback clock', () => {
   it('advances ride time at N x wall time', () => {
@@ -12,9 +12,6 @@ describe('playback clock', () => {
   });
   it('never goes before the start offset', () => {
     expect(rideTimeAt(50, -100, 2)).toBe(50);
-  });
-  it('computes wall duration', () => {
-    expect(wallSecondsFor(600, 5)).toBe(120);
   });
   it('normalizes unsupported speeds to 1', () => {
     expect(normalizeSpeed(5)).toBe(5);

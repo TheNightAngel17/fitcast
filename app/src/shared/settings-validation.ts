@@ -20,7 +20,7 @@ export const DEFAULT_ANT_DEVICE_IDS: Readonly<AntDeviceIds> = {
 export const ANT_DEVICE_ID_MIN = 1;
 export const ANT_DEVICE_ID_MAX = 65535;
 
-const ID_FIELDS: ReadonlyArray<{ key: keyof AntDeviceIds; label: string }> = [
+export const ID_FIELDS: ReadonlyArray<{ key: keyof AntDeviceIds; label: string }> = [
   { key: 'power', label: 'Power' },
   { key: 'heartRate', label: 'Heart rate' },
   { key: 'cadence', label: 'Cadence' },
@@ -72,6 +72,20 @@ export function resolveAntDeviceIds(raw: unknown): AntDeviceIds {
 export function parseDeviceIdInput(text: string): number {
   const t = text.trim();
   return /^\d+$/.test(t) ? Number(t) : NaN;
+}
+
+/** Device IDs to the text shown in the editable inputs. */
+export function idsToText(ids: AntDeviceIds): Record<keyof AntDeviceIds, string> {
+  return { power: String(ids.power), heartRate: String(ids.heartRate), cadence: String(ids.cadence) };
+}
+
+/** Text inputs back to numbers; blank or non-numeric fields become NaN (which fails validation). */
+export function parseIdTexts(texts: Record<keyof AntDeviceIds, string>): AntDeviceIds {
+  return {
+    power: parseDeviceIdInput(texts.power),
+    heartRate: parseDeviceIdInput(texts.heartRate),
+    cadence: parseDeviceIdInput(texts.cadence),
+  };
 }
 
 /** What the main process observed about a candidate output directory. */
