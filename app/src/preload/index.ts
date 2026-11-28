@@ -6,6 +6,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { RideData } from '../shared/ride-data';
 import type { RenderFormatId, FrameRate } from '../shared/render-formats';
+import type { RenderSettings, RenderSettingsPatch } from '../shared/render-settings';
 import type { PlaybackSpeed } from '../shared/playback-clock';
 
 export interface FitCastAPI {
@@ -16,6 +17,11 @@ export interface FitCastAPI {
   // Settings
   getSetting: (key: string) => Promise<unknown>;
   setSetting: (key: string, value: unknown) => Promise<void>;
+
+  /** Render settings (baseName, codec, fps, default resolution, rows), bad stored values already resolved. */
+  getRenderSettings: () => Promise<RenderSettings>;
+  /** Sanitized in main; returns the resolved settings after writing. */
+  setRenderSettings: (patch: RenderSettingsPatch) => Promise<RenderSettings>;
 
   // Render
   checkFfmpeg: () => Promise<{ available: boolean; version?: string; error?: string }>;
@@ -62,6 +68,9 @@ const api: FitCastAPI = {
 
   getSetting: (key) => ipcRenderer.invoke('settings:get', key),
   setSetting: (key, value) => ipcRenderer.invoke('settings:set', key, value),
+
+  getRenderSettings: () => ipcRenderer.invoke('settings:getRender'),
+  setRenderSettings: (patch) => ipcRenderer.invoke('settings:setRender', patch),
 
   checkFfmpeg: () => ipcRenderer.invoke('render:checkFfmpeg'),
   startRender: (options) => ipcRenderer.invoke('render:start', options),
