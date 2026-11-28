@@ -1,3 +1,4 @@
+import type { AntBroadcastState } from '../shared/ant-status';
 /**
  * Preload script — exposes a narrow, typed API to the renderer via contextBridge.
  * No generic "call any IPC channel" escape hatch.
@@ -41,14 +42,7 @@ export interface FitCastAPI {
   /** `endOffset` stops playback partway through the ride; omit to run to the end. */
   startPlayback: (options: { startOffset: number; endOffset?: number; speed?: PlaybackSpeed }) => Promise<{ status: string }>;
   stopPlayback: () => Promise<{ status: string }>;
-  getAntStatus: () => Promise<{
-    status: string;
-    elapsedSeconds: number;
-    error?: string;
-    lastPower: number;
-    lastCadence: number;
-    lastHeartRate: number;
-  }>;
+  getAntStatus: () => Promise<AntBroadcastState>;
   getAntDeviceIds: () => Promise<{ power: number; heartRate: number; cadence: number }>;
   setAntDeviceIds: (ids: { power: number; heartRate: number; cadence: number }) => Promise<void>;
 
