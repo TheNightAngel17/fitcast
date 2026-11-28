@@ -59,7 +59,7 @@ The format catalogue and the concrete ffmpeg invocation live in `src/shared/rend
 2. **Render pipeline is a stub** — no actual video output yet. Needs the offscreen-Chromium capture + ffmpeg integration described above.
 3. **OBS websocket integration** not started (stretch goal)
 4. **Drift-corrected scheduler** implemented but untested over long durations (90+ min)
-5. **electron-store** may need `electron-builder` `extraResources` config for production builds
+5. **Packaged-build settings persistence is only statically verified** — `electron-builder --dir` packages fine with no `extraResources` needed: `electron-store` (pure JS) and its deps are inside `app.asar`, and it writes to `userData` outside the asar. The unpacked exe was not launched, so a write/quit/relaunch round trip is still unconfirmed. See `docs/findings/packaged-settings-persistence.md`.
 6. **ANT+ hardware**: Windows CI validates dependency installation and the production build, but real USB hardware and its Zadig driver setup remain unverified.
 7. **`npm run lint` does not work** — the script exists but there is no ESLint config file in the repo. `npm run typecheck` works for JSX now, but still reports one pre-existing error in `fit-parser.ts:78` (`Buffer<ArrayBufferLike>` vs the `Buffer<ArrayBuffer>` that `fit-file-parser`'s types demand).
 8. **Renderer components are untested** — `vitest.config.ts` uses `environment: 'node'` with no jsdom and no `@testing-library/*`. This is why the timeline's chart math lives in `src/shared/timeline.ts` rather than beside the components.
